@@ -1,0 +1,18 @@
+# TrueMarkdown (Zipmd) has no tracked-changes opt-in: PDF strike/underline runs
+# are detected from stroke geometry and emitted as `~~struck~~` on every call --
+# there is no setting that turns it on or off. `fast` is a single deterministic
+# PDFium pass (no model). It reports credits_charged (1 credit == 1 page at
+# list price), so `usd_per_credit` prices the setup from its own
+# vendor-reported credits rather than a flat per-page guess -- see
+# cost_of_parse in harness/pricing.py.
+tool: truemarkdown
+setups:
+  truemarkdown-fast:
+    vendor: TrueMarkdown
+    variant: mode=fast
+    tracked_changes_opt_in: false  # no such option; emits ~~ or not
+    bypasses_vendor_cache: false   # every call re-converts; no server-side result cache
+    settings:
+      mode: fast
+    pricing:
+      usd_per_credit: 0.00125

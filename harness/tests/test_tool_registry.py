@@ -8,6 +8,16 @@ def test_dated_builds_are_in_the_fingerprint():
     assert TOOLS["unstructured"].tracked_changes_opt_in is False
 
 
+def test_truemarkdown_fast_is_registered():
+    from harness.adapters import truemarkdown
+
+    assert TOOLS["truemarkdown-fast"].parse is truemarkdown.parse
+    assert TOOLS["truemarkdown-fast"].settings["mode"] == "fast"
+    # No tracked-changes opt-in: TrueMarkdown always emits ~~struck~~ when it
+    # finds struck/underlined runs, with no setting to turn it off.
+    assert TOOLS["truemarkdown-fast"].tracked_changes_opt_in is False
+
+
 def test_model_setups_share_one_prompt():
     # A different prompt is a different measurement and needs its own setup name.
     assert TOOLS["astra"].settings["prompt"] == TOOLS["fable"].settings["prompt"]
