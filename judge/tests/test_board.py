@@ -76,3 +76,28 @@ def test_board_columns_are_per_pass(tmp_path):
     assert vendor["parser_usd_per_1k_correct"] == 250.0  # $1 per pass over 4 correct
     assert vendor["tokens_per_1k_correct"] == 1_250_000  # 5,000 tokens per pass over 4 correct
     assert ranking["oracle"]["parser_usd_per_1k_correct"] is None
+
+
+def test_an_unpriced_parse_leaves_the_cost_unknown(tmp_path):
+    # Four contracts at $1 each. `partial` came back without a page count for two of
+    # them, so their price is unknown; the saved run had summed those as $0.
+    def arm(name, prices):
+        return {"arm": name, "vendor": "Example", "rows": [{"bucket": "correct"}] * 10,
+                "documents": [{"cost": {"usd": usd, "pages": 100 if usd else 0}} for usd in prices],
+                "cost": {"vendor_usd": sum(usd or 0 for usd in prices), "total_usd": 5.0}}
+
+    payload = {"workflow": "redline-parsing", "split": "tagged", "model": "reader",
+               "dataset": {"repo": "example/data", "revision": "abc"},
+               "arms": [arm("priced", [1.0] * 4), arm("partial", [1.0, 1.0, None, None]),
+                        arm("unpriced", [None] * 4)]}
+    (tmp_path / "result.json").write_text(json.dumps(payload))
+    ranking = {row["arm"]: row for row in derive(tmp_path)["ranking"]}
+    assert ranking["priced"]["parser_usd_per_1k_correct"] == 400.0
+    assert ranking["priced"]["unpriced_parses"] == 0
+    for name, unpriced in (("partial", 2), ("unpriced", 4)):
+        row = ranking[name]
+        assert row["unpriced_parses"] == unpriced
+        for column in ("vendor_usd", "total_usd", "parser_usd_per_1k_pages",
+                       "parser_usd_per_1k_correct"):
+            assert row[column] is None, (name, column)
+    assert "$0.00" not in (tmp_path / "report.md").read_text()

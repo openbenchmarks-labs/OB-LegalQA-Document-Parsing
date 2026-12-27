@@ -77,7 +77,11 @@ def derive(run_dir: Path) -> dict:
         correct = arm_score["accuracy"] * questions
         pages = sum((doc.get("cost") or {}).get("pages") or doc.get("n_pages") or 0
                     for doc in arm.get("documents", []) if (doc.get("repeat") or 1) == 1)
-        vendor = cost.get("vendor_usd")
+        # Runs saved before the runner did this summed an unpriced parse as $0, so the
+        # documents decide: one of them without a price leaves the bill unknown.
+        unpriced = sum(1 for doc in arm.get("documents", [])
+                       if (doc.get("cost") or {}).get("usd", 0) is None)
+        vendor = None if unpriced else cost.get("vendor_usd")
         is_reference = arm.get("vendor") == "reference"
         parse_pass = vendor / repeats if vendor is not None and not is_reference else None
         tokens = sum(((row.get("usage") or {}).get("input_tokens") or 0)
@@ -91,7 +95,8 @@ def derive(run_dir: Path) -> dict:
                      "stale_rate": arm_score["stale_rate"], "fused_rate": arm_score["fused_rate"],
                      "n": arm_score["n"], "unscored": arm_score["unscored"],
                      "gap_closed": gap, "median_seconds": median, "p95_seconds": p95,
-                     "vendor_usd": cost.get("vendor_usd"), "total_usd": cost.get("total_usd"),
+                     "vendor_usd": vendor, "total_usd": None if unpriced else cost.get("total_usd"),
+                     "unpriced_parses": unpriced,
                      "parser_usd_per_1k_pages": per_1k_pages,
                      "parser_usd_per_1k_correct": per_1k,
                      "tokens_per_1k_correct": tokens_1k})

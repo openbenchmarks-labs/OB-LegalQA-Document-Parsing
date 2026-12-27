@@ -108,3 +108,21 @@ def test_empty_answer_is_not_cached(tmp_path):
     runner.run_arm("oracle", cases, documents, SimpleNamespace(responses=Empty()), "reader",
                    tmp_path / "run", "tagged", judge_model="judge")
     assert not list((tmp_path / "run" / "answers" / "tagged" / "oracle").glob("*.json"))
+
+
+def test_a_parse_without_a_price_is_not_billed_as_free(tmp_path, monkeypatch):
+    # Mistral prices per page, so a reply without a page count has no price.
+    cases, documents = fixture(tmp_path)
+    metas = {1: {"n_pages": 10}, 2: {"n_pages": 0}}
+    monkeypatch.setattr(runner.parsing, "render",
+                        lambda _doc, _arm, _cache, *, repeat=1: ("No.", dict(metas[repeat])))
+
+    def cost(repeats):
+        return runner.run_arm("mistral-ocr", cases, documents, SimpleNamespace(responses=FakeModels()),
+                              "reader", tmp_path / f"run{repeats}", "tagged", judge_model="judge",
+                              repeats=repeats)["cost"]
+
+    assert cost(1)["vendor_usd"] == 0.04
+    both = cost(2)
+    assert both["vendor_usd"] is None
+    assert both["total_usd"] is None

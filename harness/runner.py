@@ -139,7 +139,10 @@ def run_arm(arm: str, cases: list[Case], documents: dict[str, Document], client,
     judge = judge_rows(arm, rows, cases, client, judge_model, run_dir, split,
                        batch=batch, concurrency=concurrency)
 
-    vendor_usd = sum((item["cost"].get("usd") or 0) for item in parse_meta)
+    # One parse without a price leaves the arm's parser bill unknown. Counting it as
+    # $0 would make a tool look cheaper for every price it did not report.
+    parse_usd = [item["cost"].get("usd") for item in parse_meta]
+    vendor_usd = None if None in parse_usd else sum(parse_usd)
     reader_usd = sum((pricing.cost_of_llm(model, row.get("usage")).get("usd") or 0)
                      for row in rows)
     llm_usd = reader_usd + judge["usd"]
@@ -150,9 +153,10 @@ def run_arm(arm: str, cases: list[Case], documents: dict[str, Document], client,
             "score": board.score(rows),
             "by_task_type": {name: board.score(items)
                              for name, items in sorted(by_type.items())},
-            "cost": {"vendor_usd": round(vendor_usd, 6), "reader_usd": round(reader_usd, 6),
+            "cost": {"vendor_usd": None if vendor_usd is None else round(vendor_usd, 6),
+                     "reader_usd": round(reader_usd, 6),
                      "judge_usd": round(judge["usd"], 6), "llm_usd": round(llm_usd, 6),
-                     "total_usd": round(vendor_usd + llm_usd, 6)},
+                     "total_usd": None if vendor_usd is None else round(vendor_usd + llm_usd, 6)},
             "judge": judge, "documents": parse_meta, "rows": rows}
 
 
