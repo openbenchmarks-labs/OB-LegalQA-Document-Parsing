@@ -29,3 +29,9 @@ def test_unstructured_is_priced_from_the_rate_card():
     result = cost_of_parse("unstructured", {"n_pages": 10})
     assert result["usd"] == 0.15
     assert result["basis"] == "rate card"
+
+
+def test_pdfcraft_is_priced_from_the_rate_card():
+    result = cost_of_parse("pdfcraft", {"n_pages": 100})
+    assert result["usd"] == 0.9
+    assert result["basis"] == "rate card"

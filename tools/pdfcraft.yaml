@@ -1,0 +1,19 @@
+# PDF Craft (https://pdfcraft.ai/, backed by MIT-licensed oomol-lab/pdf-craft).
+# Async Transform API (https://pdfcraft.ai/docs/getting-started/overview/):
+# create transform -> PUT source PDF to signed upload URL -> launch -> poll ->
+# download Markdown ZIP archive. No tracked-changes opt-in parameter exists.
+tool: pdfcraft
+setups:
+  pdfcraft:
+    vendor: PDF Craft
+    variant: markdown · refinement=disabled
+    tracked_changes_opt_in: false  # no such option on the Transform API
+    bypasses_vendor_cache: false
+    settings:
+      base_url: https://api.pdfcraft.ai/v1/pcc-api
+      output_format: markdown
+      refinement: disabled
+    pricing:
+      # List pay-as-you-go rate (https://pdfcraft.ai/recharge/):
+      # 0.9 credits / 100 pages at $1/credit = $9 per 1,000 pages.
+      usd_per_page: 0.009
