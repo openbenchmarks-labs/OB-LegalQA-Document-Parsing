@@ -1,15 +1,13 @@
 """TrueMarkdown (Zipmd) over HTTP. Mode and base URL come from tools/truemarkdown.yaml
 and the TRUEMARKDOWN_API_URL / TRUEMARKDOWN_API_KEY environment variables.
 
-TrueMarkdown has no tracked-changes opt-in: it detects struck/underlined runs of
-PDF text from the page's own stroke geometry (bold horizontal rule through a
-glyph run) and emits them as `~~struck~~` whenever it finds them, the same way
-on every call. `fast` is a single deterministic pass (PDFium text + layout,
-no model); `smart` additionally escalates pages the router flags as hard
-(scans, borderless tables) to a vision model, so it is billed in credits
-rather than a flat per-page rate -- see `cost_of_parse`'s "vendor credits"
-branch in harness/pricing.py, which tools/truemarkdown.yaml's `usd_per_credit`
-feeds.
+Tracked changes are opt-in (`redline=true`): struck text comes back as
+`~~struck~~` and insertions as `<u>inserted</u>`. Without it the default parse
+still marks strikethrough but not insertions. `fast` is a deterministic PDFium
+text and layout pass with no model; `smart` also sends pages the router flags
+as hard to a vision model, so it is billed in credits rather than per page --
+see `cost_of_parse`'s "vendor credits" branch in harness/pricing.py, which
+tools/truemarkdown.yaml's `usd_per_credit` feeds.
 
 The sync `/convert` endpoint caps `mode=smart` at 10 PDF pages
 (`sync_page_limit_exceeded`); longer contracts fall back to the real async
@@ -26,11 +24,7 @@ page count at all, and the batch job's `_batch_report.json` row carries
 itself (`page_count`, pypdf) and recomputes credits locally rather than
 leaving cost unpriced whenever the server is silent about it.
 
-Only `truemarkdown-fast` is registered in tools/truemarkdown.yaml for this
-submission: `mode=smart`'s vision escalation scored lower than `fast` on our
-own evaluation of this benchmark's public split, so it is not represented
-here yet. This adapter still handles `mode=smart` correctly (including the
-batch fallback above) for when that gap is closed.
+Only `truemarkdown-fast` is registered in tools/truemarkdown.yaml.
 """
 from __future__ import annotations
 
@@ -79,6 +73,8 @@ def parse(pdf: Path, settings: dict) -> tuple[str, dict]:
     base = base_url.rstrip("/")
     headers = {"X-API-Key": api_key}
     data = {"mode": mode} if mode != "fast" else {}
+    if settings.get("redline"):
+        data["redline"] = "true"
     pdf_bytes = pdf.read_bytes()
 
     with httpx.Client(timeout=1800) as client:
@@ -90,7 +86,7 @@ def parse(pdf: Path, settings: dict) -> tuple[str, dict]:
             except ValueError:
                 detail = {}
             if detail.get("code") == "sync_page_limit_exceeded":
-                return _parse_via_batch(client, base, headers, pdf, pdf_bytes, mode)
+                return _parse_via_batch(client, base, headers, pdf, pdf_bytes, {"mode": mode, **data})
         if response.status_code >= 400:
             raise VendorError(f"truemarkdown ({mode}) {response.status_code}: {response.text[:400]}",
                               status=response.status_code, arm=f"truemarkdown-{mode}")
@@ -113,8 +109,9 @@ def parse(pdf: Path, settings: dict) -> tuple[str, dict]:
 
 
 def _parse_via_batch(client, base: str, headers: dict, pdf: Path, pdf_bytes: bytes,
-                     mode: str) -> tuple[str, dict]:
-    submit = client.post(base + "/convert/batch", headers=headers, data={"mode": mode},
+                     data: dict) -> tuple[str, dict]:
+    mode = data["mode"]
+    submit = client.post(base + "/convert/batch", headers=headers, data=data,
                          files={"files": (pdf.name, pdf_bytes, "application/pdf")})
     if submit.status_code >= 400:
         raise VendorError(f"truemarkdown ({mode}) convert/batch {submit.status_code}: "
@@ -165,7 +162,7 @@ def _parse_via_batch(client, base: str, headers: dict, pdf: Path, pdf_bytes: byt
     }
     meta["io"] = exchange(
         {"method": "POST", "url": f"{base}/convert/batch -> jobs/{job_id}",
-         "headers": redact(headers), "data": {"mode": mode}, "files": {"files": pdf.name}},
+         "headers": redact(headers), "data": data, "files": {"files": pdf.name}},
         {"status": result.status_code, "job_status": status_body,
          "body": {**row, "markdown": f"<{len(markdown)} chars of markdown>"}},
     )
