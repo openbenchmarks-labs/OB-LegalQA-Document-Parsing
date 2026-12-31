@@ -1,0 +1,16 @@
+# Tracked changes are opt-in: `redline: true` returns struck text as ~~…~~ and
+# insertions as <u>…</u>. `fast` is a single deterministic PDFium pass (no model).
+# One fast page is 1 credit; see cost_of_parse in harness/pricing.py.
+tool: truemarkdown
+setups:
+  truemarkdown-fast:
+    vendor: TrueMarkdown
+    variant: mode=fast, redline=true
+    tracked_changes_opt_in: true   # redline=true
+    bypasses_vendor_cache: false   # every call re-converts; no server-side result cache
+    settings:
+      mode: fast
+      redline: true
+    pricing:
+      # Scale plan: $499 for 400,000 included pages.
+      usd_per_credit: 0.00125
